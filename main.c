@@ -9,7 +9,7 @@ int main()
     char input_str[100];
     char *external_cmd[100]={NULL};
     //extract_external_commands(external_cmd);
-    //while(1)
+    while(1)
     {
         scan_input(prompt,input_str);
     }

@@ -25,6 +25,16 @@
 #define ANSI_COLOR_CYAN    "\x1b[36m"
 #define ANSI_COLOR_RESET   "\x1b[0m"
 
+typedef struct node
+{
+    int pid;
+    struct node *link;
+}Slist;
+extern Slist *head;
+extern int last_status;
+void insert_first(int pid);
+void delete_first(int pid);
+
 
 void scan_input(char *prompt, char *input_string);
 char *get_command(char *input_string);

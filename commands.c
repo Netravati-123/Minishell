@@ -6,9 +6,54 @@
 
 	char *builtins[] = {"echo", "printf", "read", "cd", "pwd", "pushd", "popd", "dirs", "let", "eval",
 						"set", "unset", "export", "declare", "typeset", "readonly", "getopts", "source",
-						"exit", "exec", "shopt", "caller", "true", "type", "hash", "bind", "help", NULL};
+						"exit", "exec", "shopt", "caller", "true", "type", "hash", "bind", "help","fg","bg","jobs",NULL};
 						
 #include "shell.h"
+Slist *head =NULL;
+void insert_first(int pid)
+{
+    Slist *new =malloc(sizeof(Slist));
+    if(new==NULL)
+    {
+        perror("malloc");
+        return;
+    }
+    new->pid=pid;
+    new->link=head;
+    head=new;
+}
+
+void delete_first(int pid)
+{
+    if(head == NULL)
+    {
+        return;
+    }
+
+    Slist *temp = head;
+    Slist *prev = NULL;
+
+    while(temp != NULL)
+    {
+        if(temp->pid == pid)
+        {
+            if(prev == NULL)
+            {
+                head = temp->link;
+            }
+            else
+            {
+                prev->link = temp->link;
+            }
+            free(temp);
+            return;
+        }
+        prev = temp;
+        temp = temp->link;
+    }
+}
+
+
 void extract_external_commands(char *external_cmd[])
 {
 	//step1: open a file in read mode and read till\n
@@ -21,6 +66,7 @@ void extract_external_commands(char *external_cmd[])
 	if(fp==NULL)
 	{
 		printf("File not opened\n");
+        external_cmd[0]=NULL;
 		return;
 	}
 	while(fscanf(fp, "%99s",word)==1&&i<151)
@@ -39,7 +85,9 @@ char *get_command(char *input_str)
 	static char command[100];
 	int i=0;
 	//fetch only ls and return
-	while(input_str[i]!=' '&&input_str[i]!='\t'&&input_str[i]!='\n'&&input_str[i]!='\0')
+    while(input_str[i]==' '||input_str[i]=='\t')
+    input_str++;
+	while(input_str[i]!=' '&&input_str[i]!='\t'&&input_str[i]!='\n'&&input_str[i]!='\0'&&input_str[i]!='|'&&i<99)
 	{
 		command[i]=input_str[i];
 		i++;
@@ -60,6 +108,7 @@ int check_command_type(char *cmd,char *external_cmd[])
 			return BUILTIN;
 		}
 	}
+
 	
 		//compare cmd[] with external_cmd[][]
 		for(i=0;external_cmd[i]!=NULL;i++)
@@ -79,7 +128,15 @@ void execute_internal_commands(char *input_str)
 	/* cd
 	   pwd
 	   exit
+       echo $$
+       echo $?
+       echo $SHELL
+       jobs
+       fg
+       bg
 	*/
+    int status;
+    int ret;
 	//check the input_str contains cd or not->strncmp
 	if(strncmp(input_str,"cd",2)==0)
 	{
@@ -89,8 +146,8 @@ void execute_internal_commands(char *input_str)
 	else if(strcmp(input_str,"pwd")==0)
 	{
 		//if it is pwd
-		char buff[50];
-		getcwd(buff,50);
+		char buff[1024];
+		getcwd(buff,1024);
 		printf("%s\n",buff);
 	} 
 	//checkthe input_str contains exit or not
@@ -98,13 +155,104 @@ void execute_internal_commands(char *input_str)
 	{
 		//if it is exit
 		exit(0);
-	}
+    }
+    //check input_str contains echo $$ or not
+    //if it is eco $$
+    //getpid(); 
+    else if(strcmp(input_str, "echo $$")==0)
+    {
+        printf("%d\n",getpid());
+    }
+    //check the input_str contains echo $? or not
+    //if it is echo $?
+    //WEXITSTATUS(&status);->successfull or not
+    else if(strcmp(input_str,"echo $?")==0)
+    {
+        printf("%d\n",last_status);
+    }
+        //check the input_str contains echo $SHELL or not
+        //if it is $SHELL
+        //printf->getenv("shell");
+    else if(strcmp(input_str,"echo $SHELL")==0)
+    {
+        printf("%s\n",getenv("SHELL"));
+    }
+        //check the input_str contains jobs or not
+        //if it is jobs
+        //print list()
+    else if(strcmp(input_str,"jobs")==0)
+    {
+        //display all stoped proc
+        Slist *temp=head;
+        if(temp==NULL)
+        {
+            printf("No susupended process\n");
+        }
+        while(temp!=NULL)
+        {
+            printf("%d\n",temp->pid);
+            temp=temp->link;
+        } 
+    }
+        
+        //check input_str contains fg or not
+        //if it is fg
+        //kill(head->pid,SIGCONT);//continue the process
+        //waitpid(head->pid,&status,WUNTACED);
+        //delete_first
+        else if(strcmp(input_str,"fg")==0)
+        {
+            if(head==NULL)
+            {
+                printf("no suspended process\n");
+            }
+            else
+            {
+                int job_pid=head->pid;
+                if(kill(job_pid,SIGCONT)==-1)
+                {
+                    perror("fg");
+                }
+                else
+                {
+                    printf("process %d continued in foreground\n",job_pid);
+                    waitpid(job_pid, &status,WUNTRACED);
+                    
+                     if(WIFEXITED(status)||WIFSIGNALED(status))
+                    {
+                        Slist *temp=head;
+                        head=head->link;
+                        free(temp);
+                    }
+                }
+            }
+        }
+        //check the input_str contains bg or not
+        //ifit is bg
+        //kill(head->pid,SIGCONT);
+        //siganl(SIGCHILD,Signal_handler);
+        //delete_first
+        else if(strcmp(input_str,"bg")==0)
+        {
+            if(head==NULL)
+            {
+                printf("No suspended process\n");
+            }
+            else
+            {
+                if(kill(head->pid,SIGCONT)==0)
+                {
+                    printf("process %d continued in background\n",head->pid);
+                    delete_first(head->pid);
+                }
+            }
+        }
 }
 void execute_external_commands(char *input_str)
 {
 	//convert 1D array into input_str[] to 2d arr[][]
 	//check pipe is present or not
-	//pipe is not present callexecvp
+	//pipe is not present call execvp
 	//pipe is present
 	//write a logic of npipe
 	// N pipe logic
@@ -135,10 +283,14 @@ void execute_external_commands(char *input_str)
         }
 
         // Execute external command
-        execvp(arr[0][0], arr[0]);
+       
+            signal(SIGINT,SIG_DFL);
+            signal(SIGTSTP,SIG_DFL);
+            execvp(arr[0][0], arr[0]);
 
-        perror("execvp");
-        exit(1);
+            perror("execvp");
+            exit(1);
+        
     }
 
     // Step 2: Pipe is present
@@ -212,6 +364,8 @@ void execute_external_commands(char *input_str)
 
                 close(fd[1]);
             }
+             signal(SIGINT,SIG_DFL);
+            signal(SIGTSTP,SIG_DFL);
 
             // Execute current command
             execvp(arr[i][0], arr[i]);
@@ -222,34 +376,23 @@ void execute_external_commands(char *input_str)
         
 			else if(pid > 0)
 		{
-    		// Parent process
-    		int status;
-
-    		waitpid(pid, &status, WUNTRACED);
-
-    		if(WIFSTOPPED(status))
-    		{
-       			 printf("\nProcess suspended\n");
-    		}
-		}
-            // Parent process
-
-            /*pids[i] = pid;
-
-            if(prev_fd != -1)
+    		pids[i]=pid;
+            if(prev_fd!=-1)
             {
                 close(prev_fd);
+                prev_fd=-1;
             }
-
-            if(i < cmd_count - 1)
+            if(i<cmd_count-1)
             {
                 close(fd[1]);
-                prev_fd = fd[0];
-            }*/
+                prev_fd=fd[0];
+            }
+		}
         else
         {
             perror("fork");
-            exit(1);
+            //exit(1);
+            return;
         }
     }
 
@@ -260,12 +403,41 @@ void execute_external_commands(char *input_str)
     }
 
     // Wait for all child processes
+    int status;
     for(i = 0; i < cmd_count; i++)
     {
-        waitpid(pids[i], NULL, 0);
+        waitpid(pids[i], &status, WUNTRACED);
+    }
+void delete_first(int pid)
+{
+    if(head == NULL)
+    {
+        return;
     }
 
-    exit(0);
+    Slist *temp = head;
+    Slist *prev = NULL;
+
+    while(temp != NULL)
+    {
+        if(temp->pid == pid)
+        {
+            if(prev == NULL)
+            {
+                head = temp->link;
+            }
+            else
+            {
+                prev->link = temp->link;
+            }
+            free(temp);
+            return;
+        }
+        prev = temp;
+        temp = temp->link;
+    }
+}
+    return;
 }
 		
 

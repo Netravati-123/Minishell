@@ -2,25 +2,33 @@
 int pid;
 char *external_cmd[152];
  char *shell_prompt; 
+ int last_status=0;
  
 void signal_handler(int signum) //main variable declare
 {
-    if(pid==0)  //to avoid double prompt
-    {
+    
          if(signum==SIGINT)
         {
-            printf("\n");        
-            printf("%s",shell_prompt);
-            fflush(stdout);
+            //if pid==0
+            printf("\n"); 
+             if(pid==0)
+             {       
+                printf("%s",shell_prompt);
+            
+                fflush(stdout);
+             }
         }
         else if(signum==SIGTSTP)
         {
+            //ifpid==0
             printf("\n");
-            printf("%s",shell_prompt);
-            fflush(stdout);
+            if(pid==0)
+            {
+                printf("%s",shell_prompt);
+                fflush(stdout);
+            }
         }
     }
-}
 
 void scan_input(char *prompt,char *input_str)  //Accepting commands from the user 
 {
@@ -80,19 +88,30 @@ void scan_input(char *prompt,char *input_str)  //Accepting commands from the use
                 {
                     //logic for external cmd
                     printf("external command: %s\n",cmd);
-                     pid=fork();
-                    if (pid>0)
+                   pid=fork();
+                    if(pid > 0)
                     {
-                        // Parent process
                         int status;
+                        int child_pid = pid;
 
-                        waitpid(pid, &status, WUNTRACED);
-
-                        if(WIFSTOPPED(status))
+                        if(waitpid(child_pid, &status, WUNTRACED) > 0)
                         {
-                            printf("\nProcess suspended\n");
+                            if(WIFSTOPPED(status))
+                            {
+                                printf("\nProcess suspended\n");
+                                insert_first(child_pid);
+                            }
+                            else if(WIFEXITED(status))
+                            {
+                                last_status = WEXITSTATUS(status);
+                            }
+                            else if(WIFSIGNALED(status))
+                            {
+                                last_status = 128 + WTERMSIG(status);
+                            }
                         }
-                        pid=0;  //reset parent side variable
+
+                        pid = 0;
                     }
                   else if (pid==0)
                     {
@@ -107,6 +126,7 @@ void scan_input(char *prompt,char *input_str)  //Accepting commands from the use
                     //print error
                     perror("fork");
                 }
+           
             }
             else
             {
