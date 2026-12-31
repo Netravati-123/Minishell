@@ -39,7 +39,8 @@ void scan_input(char *prompt,char *input_str)  //Accepting commands from the use
 
     while(1) //again and again we want prompt 
     {
-        printf("%s",prompt);
+        //printf("%s",prompt);
+        printf("\033[1;32m%s\033[0m", prompt);
         fflush(stdout);
         //scanf("%[^\n]",input_str);
         if(fgets(input_str, 100, stdin) == NULL)
